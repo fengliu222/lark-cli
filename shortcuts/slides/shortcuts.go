@@ -8,7 +8,10 @@ import "github.com/larksuite/cli/shortcuts/common"
 // Shortcuts returns all slides shortcuts.
 func Shortcuts() []common.Shortcut {
 	return []common.Shortcut{
+		SlidesBulkMediaUpload,
+		SlidesCompose,
 		SlidesCreate,
 		SlidesMediaUpload,
+		SlidesReplaceSlideXML,
 	}
 }
