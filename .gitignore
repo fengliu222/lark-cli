@@ -36,3 +36,7 @@ tests/mail/reports/
 internal/registry/meta_data.json
 cmd/api/download.bin
 app.log
+span.log
+
+# Dev/test sandbox accidentally created when HOME is overridden
+.home/
