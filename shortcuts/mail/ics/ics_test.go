@@ -174,6 +174,30 @@ func TestBuild_RejectsInjectionViaSummary(t *testing.T) {
 	}
 }
 
+func TestBuild_CNWithSpecialCharsIsQuoted(t *testing.T) {
+	event := Event{
+		Summary: "Meeting",
+		Start:   time.Date(2026, 4, 20, 6, 0, 0, 0, time.UTC),
+		End:     time.Date(2026, 4, 20, 7, 0, 0, 0, time.UTC),
+		Organizer: Address{Name: "Smith, Alice", Email: "alice@example.com"},
+		Attendees: []Address{
+			{Name: "Doe; Bob", Email: "bob@example.com"},
+			{Name: "Plain Name", Email: "plain@example.com"},
+		},
+	}
+	ics := unfoldLines(string(Build(event)))
+	if !strings.Contains(ics, `CN="Smith, Alice"`) {
+		t.Errorf("expected quoted CN for organizer name with comma:\n%s", ics)
+	}
+	if !strings.Contains(ics, `CN="Doe; Bob"`) {
+		t.Errorf("expected quoted CN for attendee name with semicolon:\n%s", ics)
+	}
+	// Names without special chars must NOT be double-quoted.
+	if !strings.Contains(ics, "CN=Plain Name") || strings.Contains(ics, `CN="Plain Name"`) {
+		t.Errorf("plain name should be unquoted:\n%s", ics)
+	}
+}
+
 func TestBuild_LineFolding(t *testing.T) {
 	event := Event{
 		Summary: strings.Repeat("A", 100), // long summary triggers folding
@@ -272,6 +296,28 @@ func TestParseEvent_FoldedLines(t *testing.T) {
 		t.Fatal("ParseEvent returned nil")
 	}
 	want := "This is a very long summary that should be unfolded correctly by the parser when processing"
+	if event.Summary != want {
+		t.Errorf("Summary = %q, want %q", event.Summary, want)
+	}
+}
+
+func TestParseEvent_FoldedLines_LFOnly(t *testing.T) {
+	// Some mail servers strip \r before storage, producing LF-only ICS.
+	ics := "BEGIN:VCALENDAR\n" +
+		"BEGIN:VEVENT\n" +
+		"UID:lf-fold-test\n" +
+		"DTSTART:20260420T060000Z\n" +
+		"DTEND:20260420T070000Z\n" +
+		"SUMMARY:This is a very long summary that should be unfolded correctly by th\n" +
+		" e parser when LF-only folding is used\n" +
+		"END:VEVENT\n" +
+		"END:VCALENDAR\n"
+
+	event := ParseEvent(ics)
+	if event == nil {
+		t.Fatal("ParseEvent returned nil for LF-only ICS")
+	}
+	want := "This is a very long summary that should be unfolded correctly by the parser when LF-only folding is used"
 	if event.Summary != want {
 		t.Errorf("Summary = %q, want %q", event.Summary, want)
 	}

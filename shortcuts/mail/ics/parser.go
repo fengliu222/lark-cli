@@ -99,11 +99,16 @@ func ParseEvent(icsText string) *ParsedEvent {
 	return &event
 }
 
-// unfoldLines reverses RFC 5545 line folding: CRLF followed by a single
-// whitespace (space or tab) is merged back into the preceding line.
+// unfoldLines reverses RFC 5545 line folding: CRLF (or bare LF) followed by
+// a single whitespace character is merged back into the preceding line.
+// CRLF forms are handled first so that "\r\n " is consumed as a unit and does
+// not leave a stray "\r" for the LF-only pass to mis-process.
 func unfoldLines(s string) string {
 	s = strings.ReplaceAll(s, "\r\n ", "")
 	s = strings.ReplaceAll(s, "\r\n\t", "")
+	// LF-only folding — produced by some mail servers that strip \r.
+	s = strings.ReplaceAll(s, "\n ", "")
+	s = strings.ReplaceAll(s, "\n\t", "")
 	return s
 }
 

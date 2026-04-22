@@ -64,18 +64,18 @@ func Build(event Event) []byte {
 	if event.Organizer.Email != "" {
 		organizer := "ORGANIZER;ROLE=CHAIR"
 		if event.Organizer.Name != "" {
-			organizer += ";CN=" + event.Organizer.Name
+			organizer += ";CN=" + quoteCNParam(event.Organizer.Name)
 		} else {
-			organizer += ";CN=" + event.Organizer.Email
+			organizer += ";CN=" + quoteCNParam(event.Organizer.Email)
 		}
 		writeFolded(&b, organizer, mailtoScheme+event.Organizer.Email)
 	}
 	for _, a := range event.Attendees {
 		attendee := "ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE;CUTYPE=INDIVIDUAL"
 		if a.Name != "" {
-			attendee += ";CN=" + a.Name
+			attendee += ";CN=" + quoteCNParam(a.Name)
 		} else {
-			attendee += ";CN=" + a.Email
+			attendee += ";CN=" + quoteCNParam(a.Email)
 		}
 		attendee += ";PARTSTAT=NEEDS-ACTION"
 		writeFolded(&b, attendee, mailtoScheme+a.Email)
@@ -110,6 +110,18 @@ func escapeTextValue(s string) string {
 	s = strings.ReplaceAll(s, "\n", `\n`)
 	s = strings.ReplaceAll(s, ";", `\;`)
 	s = strings.ReplaceAll(s, ",", `\,`)
+	return s
+}
+
+// quoteCNParam wraps a CN parameter value in double-quotes per RFC 5545 §3.2
+// when the value contains characters that are not allowed in an unquoted
+// paramtext (,  ; :). DQUOTE characters are stripped because they are not
+// representable inside a quoted-string (QSAFE-CHAR excludes %x22).
+func quoteCNParam(s string) string {
+	s = strings.ReplaceAll(s, `"`, "")
+	if strings.ContainsAny(s, ",:;") {
+		return `"` + s + `"`
+	}
 	return s
 }
 
