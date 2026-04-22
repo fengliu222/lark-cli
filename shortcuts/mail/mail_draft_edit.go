@@ -34,6 +34,11 @@ var MailDraftEdit = common.Shortcut{
 		{Name: "patch-file", Desc: "Edit entry point for body edits, incremental recipient changes, header edits, attachment changes, or inline-image changes. All body edits MUST go through --patch-file. Two body ops: set_body (full replacement including quote) and set_reply_body (replaces only user-authored content, auto-preserves quote block). Run --inspect first to check has_quoted_content, then --print-patch-template for the JSON structure. Relative path only."},
 		{Name: "print-patch-template", Type: "bool", Desc: "Print the JSON template and supported operations for the --patch-file flag. Recommended first step before generating a patch file. No draft read or write is performed."},
 		{Name: "set-priority", Desc: "Set email priority: high, normal, low. Setting 'normal' removes any existing priority header."},
+		{Name: "set-event-summary", Desc: "Set calendar event title. Must be used together with --set-event-start and --set-event-end."},
+		{Name: "set-event-start", Desc: "Set calendar event start time (ISO 8601)."},
+		{Name: "set-event-end", Desc: "Set calendar event end time (ISO 8601)."},
+		{Name: "set-event-location", Desc: "Set calendar event location."},
+		{Name: "remove-event", Type: "bool", Desc: "Remove the calendar event from the draft."},
 		{Name: "inspect", Type: "bool", Desc: "Inspect the draft without modifying it. Returns the draft projection including subject, recipients, body summary, has_quoted_content (whether the draft contains a reply/forward quote block), attachments_summary (with part_id and cid for each attachment), and inline_summary. Run this BEFORE editing body to check has_quoted_content: if true, use set_reply_body in --patch-file to preserve the quote; if false, use set_body."},
 	},
 	DryRun: func(ctx context.Context, runtime *common.RuntimeContext) *common.DryRunAPI {
@@ -93,14 +98,16 @@ var MailDraftEdit = common.Shortcut{
 		if err != nil {
 			return output.ErrValidation("parse draft raw EML failed: %v", err)
 		}
-		// Pre-process insert_signature ops: resolve signature using the draft's
-		// From address so alias/shared-mailbox senders get correct template vars.
+		// Pre-process ops that need snapshot context: resolve signature using
+		// the draft's From address, and build ICS for set_calendar using the
+		// draft's From/To/Cc so organizer and attendee addresses are correct.
 		var draftFromEmail string
 		if len(snapshot.From) > 0 {
 			draftFromEmail = snapshot.From[0].Address
 		}
 		for i := range patch.Ops {
-			if patch.Ops[i].Op == "insert_signature" {
+			switch patch.Ops[i].Op {
+			case "insert_signature":
 				sigResult, sigErr := resolveSignature(ctx, runtime, mailboxID, patch.Ops[i].SignatureID, draftFromEmail)
 				if sigErr != nil {
 					return sigErr
@@ -109,6 +116,20 @@ var MailDraftEdit = common.Shortcut{
 					patch.Ops[i].RenderedSignatureHTML = sigResult.RenderedContent
 					patch.Ops[i].SignatureImages = sigResult.Images
 				}
+			case "set_calendar":
+				calData := buildCalendarBodyFromArgs(
+					patch.Ops[i].EventSummary,
+					patch.Ops[i].EventStart,
+					patch.Ops[i].EventEnd,
+					patch.Ops[i].EventLocation,
+					draftFromEmail,
+					joinAddresses(snapshot.To),
+					joinAddresses(snapshot.Cc),
+				)
+				if calData == nil {
+					return output.ErrValidation("set_calendar: failed to build ICS from event fields")
+				}
+				patch.Ops[i].CalendarICS = calData
 			}
 		}
 		// Pre-process add_attachment ops for large attachment support:
@@ -310,6 +331,36 @@ func buildDraftEditPatch(runtime *common.RuntimeContext) (draftpkg.Patch, error)
 		} else {
 			patch.Ops = append(patch.Ops, draftpkg.PatchOp{Op: "remove_header", Name: "X-Cli-Priority"})
 		}
+	}
+
+	// --set-event-* / --remove-event → set_calendar / remove_calendar op.
+	// The ICS blob itself is pre-built at Execute time once the snapshot's
+	// organizer/attendee addresses are available; here we only record the
+	// user-supplied fields and validate the flag combination.
+	hasEventSet := runtime.Str("set-event-summary") != ""
+	hasEventRemove := runtime.Bool("remove-event")
+	if hasEventSet && hasEventRemove {
+		return patch, output.ErrValidation("--set-event-summary and --remove-event are mutually exclusive")
+	}
+	if hasEventSet {
+		summary := runtime.Str("set-event-summary")
+		start := runtime.Str("set-event-start")
+		end := runtime.Str("set-event-end")
+		if summary == "" || start == "" || end == "" {
+			return patch, output.ErrValidation("--set-event-summary, --set-event-start, and --set-event-end must all be provided together")
+		}
+		if _, _, err := parseEventTimeRange(start, end); err != nil {
+			return patch, output.ErrValidation("%s", prefixEventRangeError("--set-event-", err).Error())
+		}
+		patch.Ops = append(patch.Ops, draftpkg.PatchOp{
+			Op:            "set_calendar",
+			EventSummary:  summary,
+			EventStart:    start,
+			EventEnd:      end,
+			EventLocation: runtime.Str("set-event-location"),
+		})
+	} else if hasEventRemove {
+		patch.Ops = append(patch.Ops, draftpkg.PatchOp{Op: "remove_calendar"})
 	}
 
 	if len(patch.Ops) == 0 {
