@@ -117,6 +117,13 @@ var MailDraftEdit = common.Shortcut{
 					patch.Ops[i].SignatureImages = sigResult.Images
 				}
 			case "set_calendar":
+				// Validate time strings here for ops that arrive via --patch-file,
+				// where PatchOp.Validate() only checks non-empty. The flags path
+				// (--set-event-*) is already guarded by parseEventTimeRange in
+				// buildDraftEditPatch, so this covers the remaining gap.
+				if _, _, err := parseEventTimeRange(patch.Ops[i].EventStart, patch.Ops[i].EventEnd); err != nil {
+					return output.ErrValidation("set_calendar: %v", err)
+				}
 				calData := buildCalendarBodyFromArgs(
 					patch.Ops[i].EventSummary,
 					patch.Ops[i].EventStart,

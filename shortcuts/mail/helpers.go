@@ -2154,6 +2154,8 @@ func validateComposeInlineAndAttachments(fio fileio.FileIO, attachFlag, inlineFl
 }
 
 // buildCalendarBodyFromArgs builds ICS from explicit string arguments (for draft-edit).
+// Callers are expected to have pre-validated startStr/endStr via parseEventTimeRange;
+// parse errors are silently ignored here and produce a zero-time DTSTART/DTEND.
 func buildCalendarBodyFromArgs(summary, startStr, endStr, location, senderEmail, toAddrs, ccAddrs string) []byte {
 	if summary == "" {
 		return nil
