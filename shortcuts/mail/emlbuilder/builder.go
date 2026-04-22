@@ -385,8 +385,9 @@ func (b Builder) HTMLBody(body []byte) Builder {
 }
 
 // CalendarBody sets the text/calendar body (e.g. for meeting invitations).
-// May be combined with TextBody and/or HTMLBody; the resulting parts are wrapped
-// in multipart/alternative.
+// When combined with TextBody or HTMLBody, the calendar part is placed as a
+// peer inside multipart/mixed (not multipart/alternative), because it is an
+// independent part, not an alternative representation of the body.
 func (b Builder) CalendarBody(body []byte) Builder {
 	b.calendarBody = body
 	return b
@@ -675,7 +676,12 @@ func (b Builder) Build() ([]byte, error) {
 	// ── Body ───────────────────────────────────────────────────────────────────
 	// Full MIME hierarchy (outer layers only present when needed):
 	//   multipart/mixed → multipart/related → multipart/alternative → body parts
-	if len(b.attachments) > 0 {
+	//
+	// text/calendar is an independent part (not an alternative representation),
+	// so it lives at the multipart/mixed level, peer to the body content.
+	hasCal := len(b.calendarBody) > 0
+	hasBodyContent := len(b.textBody) > 0 || len(b.htmlBody) > 0
+	if len(b.attachments) > 0 || (hasCal && hasBodyContent) {
 		outerB := newBoundary()
 		writeHeader(&buf, "Content-Type", "multipart/mixed; boundary="+outerB)
 		buf.WriteByte('\n')
@@ -683,11 +689,19 @@ func (b Builder) Build() ([]byte, error) {
 		fmt.Fprintf(&buf, "--%s\n", outerB)
 		writePrimaryBody(&buf, b)
 
+		if hasCal {
+			fmt.Fprintf(&buf, "--%s\n", outerB)
+			writeSingleBodyPartHeaders(&buf, "text/calendar", b.calendarBody)
+			buf.WriteByte('\n')
+		}
 		for _, att := range b.attachments {
 			fmt.Fprintf(&buf, "--%s\n", outerB)
 			writeAttachmentPart(&buf, att)
 		}
 		fmt.Fprintf(&buf, "--%s--\n", outerB)
+	} else if hasCal {
+		// Only calendar body, no text/html, no attachments: single part.
+		writeSingleBodyPartHeaders(&buf, "text/calendar", b.calendarBody)
 	} else {
 		writePrimaryBody(&buf, b)
 	}
@@ -752,44 +766,23 @@ func writePrimaryBody(buf *bytes.Buffer, b Builder) {
 	}
 }
 
-// writeAlternativeOrSingleBody writes the text body block.
-// If multiple body types (text/plain, text/html, text/calendar) are present,
-// they are wrapped in multipart/alternative. Otherwise a single part is written.
+// writeAlternativeOrSingleBody writes the text body block (text/plain and/or
+// text/html only). text/calendar is handled at the multipart/mixed level in
+// Build() and must not be passed here.
 func writeAlternativeOrSingleBody(buf *bytes.Buffer, b Builder) {
 	hasText := len(b.textBody) > 0
 	hasHTML := len(b.htmlBody) > 0
-	hasCal := len(b.calendarBody) > 0
-
-	bodyCount := 0
-	if hasText {
-		bodyCount++
-	}
-	if hasHTML {
-		bodyCount++
-	}
-	if hasCal {
-		bodyCount++
-	}
 
 	switch {
-	case bodyCount > 1:
+	case hasText && hasHTML:
 		boundary := newBoundary()
 		writeHeader(buf, "Content-Type", "multipart/alternative; boundary="+boundary)
 		buf.WriteByte('\n')
-		if hasText {
-			writeBodyPart(buf, boundary, "text/plain", b.textBody)
-		}
-		if hasHTML {
-			writeBodyPart(buf, boundary, "text/html", b.htmlBody)
-		}
-		if hasCal {
-			writeBodyPart(buf, boundary, "text/calendar", b.calendarBody)
-		}
+		writeBodyPart(buf, boundary, "text/plain", b.textBody)
+		writeBodyPart(buf, boundary, "text/html", b.htmlBody)
 		fmt.Fprintf(buf, "--%s--\n", boundary)
 	case hasHTML:
 		writeSingleBodyPartHeaders(buf, "text/html", b.htmlBody)
-	case hasCal:
-		writeSingleBodyPartHeaders(buf, "text/calendar", b.calendarBody)
 	default:
 		// text/plain (also handles empty body)
 		writeSingleBodyPartHeaders(buf, "text/plain", b.textBody)

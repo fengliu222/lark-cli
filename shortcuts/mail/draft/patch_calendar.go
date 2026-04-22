@@ -44,7 +44,10 @@ func setCalendarPart(snapshot *DraftSnapshot, icsData []byte) {
 		return
 	}
 	// No existing calendar part — add alongside body.
-	if strings.HasPrefix(snapshot.Body.MediaType, "multipart/") {
+	// text/calendar is an independent part, not an alternative representation,
+	// so it must live inside multipart/mixed.
+	if snapshot.Body.MediaType == "multipart/mixed" {
+		// Already a mixed container: append calendar as a peer part.
 		snapshot.Body.Children = append(snapshot.Body.Children, &Part{
 			MediaType:   calendarMediaType,
 			MediaParams: map[string]string{"charset": "UTF-8"},
@@ -54,10 +57,11 @@ func setCalendarPart(snapshot *DraftSnapshot, icsData []byte) {
 		snapshot.Body.Dirty = true
 		return
 	}
-	// Wrap the existing leaf into multipart/alternative alongside the new
-	// calendar part so both are carried in the serialized EML.
+	// Single leaf or non-mixed multipart (e.g. multipart/alternative,
+	// multipart/related): wrap in multipart/mixed so the body and the
+	// calendar invitation are independent peers.
 	original := *snapshot.Body
-	snapshot.Body.MediaType = "multipart/alternative"
+	snapshot.Body.MediaType = "multipart/mixed"
 	snapshot.Body.MediaParams = nil
 	snapshot.Body.Body = nil
 	snapshot.Body.Children = []*Part{

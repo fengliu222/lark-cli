@@ -436,8 +436,13 @@ func TestBuild_CalendarWithText(t *testing.T) {
 	}
 	eml := string(raw)
 
-	if !strings.Contains(eml, "multipart/alternative") {
-		t.Errorf("expected multipart/alternative for text+calendar:\n%s", eml)
+	// calendar is an independent part, so the outer container must be mixed,
+	// not alternative.
+	if !strings.Contains(eml, "multipart/mixed") {
+		t.Errorf("expected multipart/mixed for text+calendar:\n%s", eml)
+	}
+	if strings.Contains(eml, "multipart/alternative") {
+		t.Errorf("multipart/alternative should not appear when only text+calendar (no HTML):\n%s", eml)
 	}
 	if !strings.Contains(eml, "text/plain") {
 		t.Errorf("missing text/plain part:\n%s", eml)
