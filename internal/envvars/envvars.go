@@ -15,4 +15,10 @@ const (
 	// Sidecar proxy (auth proxy mode)
 	CliAuthProxy = "LARKSUITE_CLI_AUTH_PROXY" // sidecar HTTP address, e.g. "http://127.0.0.1:16384"
 	CliProxyKey  = "LARKSUITE_CLI_PROXY_KEY"  // HMAC signing key shared with sidecar
+
+	// Security HTTP proxy (sec plugin mode, configured via ~/.lark-cli/sec_config.json)
+	CliSecEnable = "LARKSUITE_CLI_SEC_ENABLE"
+	CliSecProxy  = "LARKSUITE_CLI_SEC_PROXY"
+	CliSecCA     = "LARKSUITE_CLI_SEC_CA"
+	CliSecAuth   = "LARKSUITE_CLI_SEC_AUTH"
 )
