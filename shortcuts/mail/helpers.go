@@ -2027,6 +2027,9 @@ func validateSendTime(runtime *common.RuntimeContext) error {
 	if sendTime == "" {
 		return nil
 	}
+	if runtime.Str("event-summary") != "" {
+		return fmt.Errorf("--send-time and --event-* are mutually exclusive: a calendar invitation must be sent immediately so recipients can respond before the event")
+	}
 	if !runtime.Bool("confirm-send") {
 		return fmt.Errorf("--send-time requires --confirm-send to be set")
 	}
