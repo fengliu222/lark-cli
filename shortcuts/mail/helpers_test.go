@@ -1031,6 +1031,25 @@ func TestValidateSendTime_Valid(t *testing.T) {
 	}
 }
 
+func TestValidateSendTime_MutuallyExclusiveWithCalendarEvent(t *testing.T) {
+	future := strconv.FormatInt(time.Now().Unix()+10*60, 10)
+	cmd := &cobra.Command{Use: "test"}
+	cmd.Flags().String("send-time", "", "")
+	cmd.Flags().Bool("confirm-send", false, "")
+	cmd.Flags().String("event-summary", "", "")
+	_ = cmd.Flags().Set("send-time", future)
+	_ = cmd.Flags().Set("confirm-send", "true")
+	_ = cmd.Flags().Set("event-summary", "Team meeting")
+	rt := &common.RuntimeContext{Cmd: cmd}
+	err := validateSendTime(rt)
+	if err == nil {
+		t.Fatal("expected error when --send-time and --event-summary are both set")
+	}
+	if !strings.Contains(err.Error(), "--event-*") {
+		t.Errorf("expected error to mention --event-*, got: %v", err)
+	}
+}
+
 func TestParsePriority(t *testing.T) {
 	cases := []struct {
 		name    string
