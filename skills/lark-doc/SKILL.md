@@ -136,3 +136,9 @@ Shortcut 是对常用操作的高级封装（`lark-cli docs +<verb> [flags]`）�
 | [`+media-insert`](references/lark-doc-media-insert.md) | Insert an image/file at the end of a Lark document. Prefer `--from-clipboard` when the image is already on the system clipboard (screenshots, copy from Feishu/browser); use `--file` only for on-disk sources. |
 | [`+media-download`](references/lark-doc-media-download.md) | Download document media or whiteboard thumbnail (auto-detects extension) |
 | [`+whiteboard-update`](../lark-whiteboard/references/lark-whiteboard-update.md) | Alias of `whiteboard +update`. Update an existing whiteboard with DSL, Mermaid or PlantUML. Prefer `whiteboard +update`; refer to lark-whiteboard skill for details. |
+
+## Block type 写入限制
+
+`docs +create` / `docs +update` 并非支持全部 block 类型。引用同步块（`<reference-synced>`）、部分 AddOns 等是 **read-only**，API 返回成功但 block 不会真的写入。撰写 markdown 前请先读：
+
+- [`references/lark-doc-block-type-limits.md`](references/lark-doc-block-type-limits.md) — 已知只读 block 清单、`<!-- Unsupported block type -->` 占位符来源与推荐处理方式。
