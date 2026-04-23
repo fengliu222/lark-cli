@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/larksuite/cli/extension/credential"
 	"github.com/larksuite/cli/internal/core"
@@ -31,8 +32,10 @@ func (p *Provider) Name() string { return "secplugin" }
 // so authsidecar builds keep sidecar semantics when both are present.
 func (p *Provider) Priority() int { return 1 }
 
+var loadSecConfig = internalsec.Load
+
 func (p *Provider) ResolveAccount(ctx context.Context) (*credential.Account, error) {
-	cfg, err := internalsec.Load()
+	cfg, err := loadSecConfig()
 	if err != nil {
 		return nil, &credential.BlockError{Provider: p.Name(), Reason: err.Error()}
 	}
@@ -40,9 +43,20 @@ func (p *Provider) ResolveAccount(ctx context.Context) (*credential.Account, err
 		return nil, nil
 	}
 
-	appID := os.Getenv(envvars.CliAppID)
-	brand := credential.Brand(os.Getenv(envvars.CliBrand))
+	appID := strings.TrimSpace(os.Getenv(envvars.CliAppID))
+	brand := credential.Brand(strings.TrimSpace(os.Getenv(envvars.CliBrand)))
 	var defaultAs credential.Identity
+
+	// Prefer explicit env; if missing, allow sec_config.json to provide defaults.
+	if appID == "" && strings.TrimSpace(cfg.AppID) != "" {
+		appID = strings.TrimSpace(cfg.AppID)
+	}
+	if brand == "" && strings.TrimSpace(cfg.Brand) != "" {
+		brand = credential.Brand(strings.TrimSpace(cfg.Brand))
+	}
+	if defaultAs == "" && strings.TrimSpace(cfg.DefaultAs) != "" {
+		defaultAs = credential.Identity(strings.TrimSpace(cfg.DefaultAs))
+	}
 
 	// Prefer explicit env for sandbox use; otherwise fall back to on-disk config
 	// without resolving any secrets.
@@ -104,9 +118,15 @@ func (p *Provider) ResolveAccount(ctx context.Context) (*credential.Account, err
 	if brand == "" {
 		brand = credential.BrandFeishu
 	}
+	if brand != credential.BrandFeishu && brand != credential.BrandLark {
+		return nil, &credential.BlockError{
+			Provider: p.Name(),
+			Reason:   fmt.Sprintf("invalid %s %q (want feishu or lark)", envvars.CliBrand, brand),
+		}
+	}
 
 	// DefaultAs comes from env if present (optional).
-	switch id := credential.Identity(os.Getenv(envvars.CliDefaultAs)); id {
+	switch id := credential.Identity(strings.TrimSpace(os.Getenv(envvars.CliDefaultAs))); id {
 	case "", credential.IdentityAuto:
 		// keep defaultAs from config/env; empty is allowed
 	case credential.IdentityUser, credential.IdentityBot:
@@ -118,9 +138,15 @@ func (p *Provider) ResolveAccount(ctx context.Context) (*credential.Account, err
 		}
 	}
 
-	// SupportedIdentities from STRICT_MODE env (optional). Default: allow both.
+	// If STRICT_MODE env is not set, allow sec_config.json to provide a default.
+	strictModeRaw := strings.TrimSpace(os.Getenv(envvars.CliStrictMode))
+	if strictModeRaw == "" && strings.TrimSpace(cfg.StrictMode) != "" {
+		strictModeRaw = strings.TrimSpace(cfg.StrictMode)
+	}
+
+	// SupportedIdentities from STRICT_MODE (optional). Default: allow both.
 	support := credential.SupportsAll
-	switch strictMode := os.Getenv(envvars.CliStrictMode); strictMode {
+	switch strictMode := strictModeRaw; strictMode {
 	case "bot":
 		support = credential.SupportsBot
 	case "user":

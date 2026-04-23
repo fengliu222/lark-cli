@@ -7,6 +7,10 @@
 // - forcing all outbound HTTP(S) requests through a fixed HTTP proxy
 // - trusting an additional root CA PEM bundle for MITM/inspection proxies
 // - optional "proxy injects token" mode via placeholder tokens (SEC_AUTH)
+//
+// In sec plugin mode, certain common CLI env vars (APP_ID / BRAND / DEFAULT_AS /
+// STRICT_MODE) can also be set in sec_config.json so sandboxes can avoid
+// environment injection. When both are present, environment variables win.
 package secplugin
 
 import (
@@ -42,6 +46,12 @@ type Config struct {
 	Proxy  string `json:"LARKSUITE_CLI_SEC_PROXY"`
 	CAPath string `json:"LARKSUITE_CLI_SEC_CA"`
 	Auth   bool   `json:"LARKSUITE_CLI_SEC_AUTH"`
+
+	// Optional defaults for sec plugin mode; env vars override these.
+	AppID      string `json:"LARKSUITE_CLI_APP_ID,omitempty"`
+	Brand      string `json:"LARKSUITE_CLI_BRAND,omitempty"`       // feishu | lark
+	DefaultAs  string `json:"LARKSUITE_CLI_DEFAULT_AS,omitempty"`  // user | bot | auto
+	StrictMode string `json:"LARKSUITE_CLI_STRICT_MODE,omitempty"` // user | bot | off
 }
 
 // Path returns the absolute path to the sec plugin config file.
